@@ -1,7 +1,12 @@
-import 'api_client.dart';
-import 'category_model.dart';
-import 'product_model.dart';
+import 'cart_page.dart';
+import 'providers/cart_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../data/api/api_client.dart';
+import '../data/models/product_model.dart';
+import '../providers/auth_provider.dart';
+import '../providers/product_provider.dart';
+import 'login_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -11,80 +16,68 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final ApiClient _apiClient = ApiClient();
-
-  List<CategoryModel> _categories = [];
-  bool _isLoading = true;
-  String? _errorMessage;
-
   @override
   void initState() {
     super.initState();
-    _fetchCategories();
-  }
-
-  Future<void> _fetchCategories() async {
-    final response = await _apiClient.getData('/products/categories');
-
-    if (response.statusCode == 200 && response.data != null) {
-      final List<dynamic> data = response.data;
-      _categories = data.map((json) => CategoryModel.fromJson(json)).toList();
-      _isLoading = false;
-      setState(() {});
-    } else {
-      _errorMessage = 'Failed to load categories';
-      _isLoading = false;
-      setState(() {});
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Provider.of<ProductProvider>(context, listen: false).fetchInitialData();
+      Provider.of<CartProvider>(context, listen: false);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
-    if (_errorMessage != null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Products')),
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
-              ElevatedButton(
-                onPressed: () {
-                  _isLoading = true;
-                  _errorMessage = null;
-                  setState(() {});
-                  _fetchCategories();
-                },
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    final productProvider = Provider.of<ProductProvider>(context);
 
     return DefaultTabController(
-      length: _categories.length + 1,
+      length: productProvider.categories.length + 1,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Products'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout, color: Colors.red),
+              onPressed: () {
+                Provider.of<CartProvider>(context, listen: false).clearCart();
+                Provider.of<AuthProvider>(context, listen: false).logout();
+
+                if (!context.mounted) return;
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (context) => const LoginPage()),
+                );
+              },
+            ),
+
+            IconButton(
+              icon: const Icon(Icons.add_shopping_cart_outlined),
+              onPressed: () {
+                if (!context.mounted) return;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const CartPage()),
+                );
+              },
+            ),
+          ],
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             tabs: [
               const Tab(text: 'All Products'),
-              ..._categories.map((category) => Tab(text: category.name)),
+
+              ...productProvider.categories.map(
+                (category) => Tab(text: category.name),
+              ),
             ],
           ),
         ),
+
         body: TabBarView(
           children: [
             const ProductListView(categoryName: null),
-            ..._categories.map((category) {
+
+            ...productProvider.categories.map((category) {
               return ProductListView(categoryName: category.slug);
             }),
           ],
@@ -129,11 +122,11 @@ class _ProductListViewState extends State<ProductListView> {
           .map((json) => ProductModel.fromJson(json))
           .toList();
       _isLoading = false;
-      setState(() {});
+      if (mounted) setState(() {});
     } else {
       _errorMessage = 'Failed to load products';
       _isLoading = false;
-      setState(() {});
+      if (mounted) setState(() {});
     }
   }
 
@@ -177,19 +170,11 @@ class _ProductListViewState extends State<ProductListView> {
           margin: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 8.0),
           child: ListTile(
             contentPadding: const EdgeInsets.all(8.0),
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8.0),
-              child: Image.network(
-                product.thumbnail,
-                width: 60,
-                height: 60,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => const Icon(
-                  Icons.image_not_supported,
-                  size: 60,
-                  color: Colors.grey,
-                ),
-              ),
+            leading: Image.network(
+              product.thumbnail,
+              width: 60,
+              height: 60,
+              fit: BoxFit.cover,
             ),
             title: Text(
               product.title,
@@ -199,9 +184,24 @@ class _ProductListViewState extends State<ProductListView> {
             ),
             subtitle: Text(
               '\$${product.price.toStringAsFixed(2)}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.add_box_outlined, color: Colors.green),
+              onPressed: () {
+                Provider.of<CartProvider>(
+                  context,
+                  listen: false,
+                ).addItem(product);
+
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('added to cart succesfuly'),
+                    backgroundColor: Colors.green,
+                    duration: const Duration(milliseconds: 500),
+                  ),
+                );
+              },
             ),
           ),
         );

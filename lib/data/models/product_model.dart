@@ -17,9 +17,19 @@ class ProductModel {
     return ProductModel(
       id: json['id'],
       title: json['title'],
-      category: json['category'] ,
-      price: (json['price'] ).toDouble(),
-      thumbnail: json['thumbnail'] ,
+      category: json['category'],
+      price: (json['price']).toDouble(),
+      thumbnail: json['thumbnail'],
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'category': category,
+      'price': price,
+      'thumbnail': thumbnail,
+    };
   }
 }
